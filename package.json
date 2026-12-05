@@ -1,0 +1,14 @@
+{
+  "name": "logiruta-distribucion",
+  "version": "1.0.0",
+  "private": true,
+  "description": "LogiRuta: estrategia y automatización de distribución de dos apps (Conductor interna y Cliente pública) · AVS.04.02.01",
+  "scripts": {
+    "config:conductor": "APP_VARIANT=conductor expo config --type public",
+    "config:cliente": "APP_VARIANT=cliente expo config --type public",
+    "validar": "node scripts/validar.mjs"
+  },
+  "dependencies": {
+    "expo": "~58.0.19"
+  }
+}

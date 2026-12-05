@@ -1,0 +1,15 @@
+node_modules/
+.expo/
+android/
+ios/
+# Secretos: NUNCA se suben al repositorio
+secrets/
+*.jks
+*.keystore
+*.p12
+*.p8
+*.mobileprovision
+*.env
+.env*
+google-play-service-account.json
+AuthKey_*.p8

@@ -1,0 +1,5 @@
+# El identificador lo fija la variante de la app (mx.logiruta.conductor o mx.logiruta.cliente).
+package_name(ENV["APP_ID"])            # Android
+app_identifier(ENV["APP_ID"])          # iOS
+team_id(ENV["APPLE_TEAM_ID"])
+json_key_data_raw(ENV["PLAY_JSON_KEY"]) if ENV["PLAY_JSON_KEY"]   # cuenta de servicio de Google Play (solo en CI)

@@ -1,0 +1,88 @@
+name: Distribución LogiRuta
+
+# Etiquetas por app, para versionarlas por separado:  conductor-v1.2.0  |  cliente-v1.2.0
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ["conductor-v*", "cliente-v*"]
+
+jobs:
+  validar:
+    name: Validar configuración y reglas de las tiendas
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Config de Expo de cada app
+        run: |
+          APP_VARIANT=conductor npx expo config --type public > /dev/null
+          APP_VARIANT=cliente   npx expo config --type public > /dev/null
+      - name: Reglas de privacidad, permisos y secretos
+        run: npm run validar
+      - name: Sintaxis de Fastlane y del flujo
+        run: |
+          for f in fastlane/Fastfile fastlane/Appfile fastlane/Matchfile; do ruby -c "$f"; done
+          ruby -ryaml -e 'YAML.load_file(".github/workflows/distribucion.yml"); puts "YAML válido"'
+
+  preparar:
+    name: Identificar app y versión de la etiqueta
+    needs: validar
+    if: ${{ startsWith(github.ref, 'refs/tags/') && vars.DISTRIBUCION_HABILITADA == 'true' }}
+    runs-on: ubuntu-latest
+    outputs:
+      app: ${{ steps.t.outputs.app }}
+    steps:
+      - id: t
+        run: echo "app=${GITHUB_REF_NAME%%-v*}" >> "$GITHUB_OUTPUT"
+
+  android:
+    name: Android (AAB) con Fastlane
+    needs: preparar
+    runs-on: ubuntu-latest
+    environment: ${{ needs.preparar.outputs.app == 'cliente' && 'produccion' || 'interno' }}   # el entorno público pide aprobación manual
+    env:
+      APP: ${{ needs.preparar.outputs.app }}
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      PLAY_JSON_KEY: ${{ secrets.PLAY_JSON_KEY }}
+      FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
+      FIREBASE_CREDENTIALS: ${{ secrets.FIREBASE_CREDENTIALS }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: ruby/setup-ruby@v1
+        with: { ruby-version: "3.3", bundler-cache: true }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - run: npm ci
+      - name: Restaurar keystore desde un secreto
+        run: echo "${{ secrets.KEYSTORE_B64 }}" | base64 -d > "$RUNNER_TEMP/upload.jks" && echo "KEYSTORE_PATH=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+      - run: bundle exec fastlane android internal
+
+  ios:
+    name: iOS (IPA) con Fastlane
+    needs: preparar
+    runs-on: macos-latest          # Xcode solo corre en macOS
+    environment: ${{ needs.preparar.outputs.app == 'cliente' && 'produccion' || 'interno' }}
+    env:
+      APP: ${{ needs.preparar.outputs.app }}
+      APP_SLUG: ${{ needs.preparar.outputs.app == 'cliente' && 'logiruta' || 'logirutaconductor' }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      MATCH_GIT_URL: ${{ secrets.MATCH_GIT_URL }}
+      MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: ruby/setup-ruby@v1
+        with: { ruby-version: "3.3", bundler-cache: true }
+      - run: npm ci
+      - run: bundle exec fastlane ios beta
